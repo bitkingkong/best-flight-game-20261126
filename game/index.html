@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Merpati — Island Air Rally</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1c2c; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hud {
+    position: fixed; z-index: 5; color: #eaf6ff;
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.85), 0 0 2px rgba(0,0,0,0.9);
+    user-select: none; pointer-events: none;
+  }
+  .panel { background: rgba(6, 24, 38, 0.55); border: 2px solid rgba(140, 220, 255, 0.55);
+    border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(2px); }
+  #mission { top: 14px; left: 14px; min-width: 300px; }
+  #mission .title { font-size: 21px; font-weight: 800; letter-spacing: 0.5px; color: #ffd75e; }
+  #mission .line { font-size: 18px; font-weight: 700; margin-top: 4px; }
+  #mission .sub { font-size: 15px; font-weight: 600; color: #bfe6ff; margin-top: 2px; }
+  #score { top: 14px; right: 14px; text-align: right; }
+  #score .big { font-size: 30px; font-weight: 800; color: #ffffff; line-height: 1; }
+  #score .lbl { font-size: 14px; font-weight: 700; letter-spacing: 2px; color: #9fd8ff; }
+  #score .fuelbar { width: 190px; height: 14px; margin-top: 8px; border: 2px solid rgba(160,225,255,0.8);
+    border-radius: 7px; overflow: hidden; background: rgba(0,0,0,0.45); }
+  #score .fuelfill { height: 100%; width: 100%; background: linear-gradient(90deg, #37d67a, #a8e635); }
+  #score .fueltext { font-size: 15px; font-weight: 700; margin-top: 3px; }
+  #flight { left: 14px; bottom: 14px; }
+  #flight .row { display: flex; gap: 22px; }
+  #flight .cell .v { font-size: 34px; font-weight: 800; line-height: 1; }
+  #flight .cell .u { font-size: 14px; font-weight: 700; color: #9fd8ff; letter-spacing: 1px; }
+  #flight .cell .k { font-size: 14px; font-weight: 700; letter-spacing: 2px; color: #ffd75e; }
+  #compass { left: 50%; transform: translateX(-50%); bottom: 14px; width: 340px; text-align: center; }
+  #compass .strip { font-size: 22px; font-weight: 800; letter-spacing: 3px; }
+  #compass .hdg { font-size: 16px; font-weight: 700; color: #ffd75e; margin-top: 2px; }
+  #throttle { right: 14px; bottom: 14px; width: 150px; text-align: center; }
+  #throttle .v { font-size: 30px; font-weight: 800; }
+  #throttle .bar { width: 100%; height: 12px; margin-top: 6px; border: 2px solid rgba(160,225,255,0.8);
+    border-radius: 6px; overflow: hidden; background: rgba(0,0,0,0.45); }
+  #throttle .fill { height: 100%; width: 0%; background: linear-gradient(90deg, #2fa8ff, #7ee0ff); }
+  #throttle .k { font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #9fd8ff; }
+  #warn { top: 96px; left: 50%; transform: translateX(-50%); text-align: center; display: none; }
+  #warn .w { font-size: 26px; font-weight: 800; color: #ff5b4d; letter-spacing: 2px; }
+  #warn .w.amber { color: #ffb02e; }
+  #banner { top: 38%; left: 50%; transform: translate(-50%, -50%); text-align: center; display: none; }
+  #banner .big { font-size: 52px; font-weight: 800; color: #ffffff; letter-spacing: 1px; }
+  #banner .small { font-size: 22px; font-weight: 700; color: #ffd75e; margin-top: 6px; }
+  #overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: rgba(4, 18, 30, 0.62); color: #eaf6ff;
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  #overlay .card { max-width: 640px; margin: 16px; background: rgba(6, 28, 44, 0.92);
+    border: 2px solid rgba(140, 220, 255, 0.6); border-radius: 16px; padding: 28px 34px; text-align: center; }
+  #overlay h1 { margin: 0; font-size: 44px; font-weight: 800; letter-spacing: 1px; color: #ffd75e; }
+  #overlay h2 { margin: 6px 0 0; font-size: 20px; font-weight: 700; color: #9fd8ff; letter-spacing: 3px; }
+  #overlay p { font-size: 17px; line-height: 1.5; font-weight: 600; margin: 14px 0; }
+  #overlay .keys { text-align: left; font-size: 16px; font-weight: 600; line-height: 1.9; margin: 10px auto; display: inline-block; }
+  #overlay .keys b { color: #ffd75e; display: inline-block; min-width: 118px; }
+  #overlay .go { font-size: 20px; font-weight: 800; color: #06283a; background: #ffd75e; border: none;
+    border-radius: 10px; padding: 12px 34px; cursor: pointer; margin-top: 10px; }
+  #overlay .go:hover { background: #ffe08a; }
+  #overlay .fine { font-size: 14px; color: #bfe6ff; margin-top: 12px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Merpati Island Air Rally: fly the plane through the glowing rings, then land on the runway"></canvas>
+
+<div id="mission" class="hud panel">
+  <div class="title">MERPATI &middot; ISLAND AIR RALLY</div>
+  <div class="line" id="missionLine">Fly through the glowing rings</div>
+  <div class="sub" id="missionSub">Ring 1 of 6 &middot; then land on runway 09</div>
+</div>
+
+<div id="score" class="hud panel">
+  <div class="lbl">SCORE</div>
+  <div class="big" id="scoreVal">0</div>
+  <div class="fuelbar"><div class="fuelfill" id="fuelFill"></div></div>
+  <div class="fueltext" id="fuelText">FUEL 100%</div>
+</div>
+
+<div id="flight" class="hud panel">
+  <div class="row">
+    <div class="cell"><div class="k">ALTITUDE</div><div class="v" id="altVal">0</div><div class="u">METERS</div></div>
+    <div class="cell"><div class="k">SPEED</div><div class="v" id="spdVal">0</div><div class="u">KM/H</div></div>
+    <div class="cell"><div class="k">CLIMB</div><div class="v" id="vsVal">0</div><div class="u">M/S</div></div>
+  </div>
+</div>
+
+<div id="compass" class="hud panel">
+  <div class="strip" id="compassStrip">N &nbsp; 030 &nbsp; 060 &nbsp; E &nbsp; 120 &nbsp; 150 &nbsp; S</div>
+  <div class="hdg" id="hdgVal">HEADING 090&deg; &middot; EAST</div>
+</div>
+
+<div id="throttle" class="hud panel">
+  <div class="k">THROTTLE</div>
+  <div class="v" id="thrVal">0%</div>
+  <div class="bar"><div class="fill" id="thrFill"></div></div>
+  <div class="k" id="gearVal">GEAR DOWN &middot; FLAPS UP</div>
+</div>
+
+<div id="warn" class="hud"><div class="w" id="warnText"></div></div>
+
+<div id="banner" class="hud">
+  <div class="big" id="bannerBig"></div>
+  <div class="small" id="bannerSmall"></div>
+</div>
+
+<div id="overlay">
+  <div class="card">
+    <h1>MERPATI</h1>
+    <h2>ISLAND AIR RALLY</h2>
+    <p>Sun, sea and six glowing rings. Fly the rally circuit around the islands,
+       thread every ring, then bring her home on runway 09. Watch your fuel &mdash;
+       a greedy throttle leaves you gliding.</p>
+    <div class="keys">
+      <div><b>W / S or &uarr; / &darr;</b> pitch down / up</div>
+      <div><b>A / D or &larr; / &rarr;</b> bank &amp; turn</div>
+      <div><b>Shift / Ctrl</b> throttle up / down</div>
+      <div><b>Mouse</b> gentle steer &middot; <b>Space</b> air brake</div>
+      <div><b>F</b> fullscreen &middot; <b>Q</b> render quality (pixel ratio 1 / 2)</div>
+      <div><b>M</b> mute &middot; <b>P</b> pause &middot; <b>R</b> restart flight</div>
+    </div>
+    <br>
+    <button class="go" id="startBtn">TAKE OFF</button>
+    <div class="fine">Enter also starts &middot; best with keyboard + mouse &middot; no downloads, everything runs offline</div>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+
+<script src="./vendor/three.min.js"></script>
+<script src="./src/config.js"></script>
+<script src="./src/input.js"></script>
+<script src="./src/audio.js"></script>
+<script src="./src/terrain.js"></script>
+<script src="./src/aircraft.js"></script>
+<script src="./src/flight.js"></script>
+<script src="./src/missions.js"></script>
+<script src="./src/hud.js"></script>
+<script src="./src/main.js"></script>
+</body>
+</html>

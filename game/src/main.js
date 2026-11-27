@@ -81,7 +81,7 @@
   // Autopilot: steer toward a point with bank and pitch, hold a target speed.
   // Pitch is a rate in the flight model, so the autopilot returns a pitch
   // correction toward the altitude it wants, not an absolute pitch.
-  function autopilotStick(target, targetSpeed) {
+  function autopilotStick(target, targetSpeed, landing) {
     var fl = flight.state;
     var dx = target.x - fl.pos.x, dz = target.z - fl.pos.z;
     var desiredHeading = Math.atan2(dx, -dz);
@@ -90,7 +90,11 @@
     while (err < -Math.PI) err += Math.PI * 2;
     var roll = Math.max(-0.8, Math.min(0.8, err * 1.6));
     var dy = target.y - fl.pos.y;
-    var desiredPitch = Math.max(-0.28, Math.min(0.32, dy * 0.004));
+    // Landing approaches track the glide slope with a stronger gain so the
+    // plane stays on it instead of drifting high past the runway.
+    var desiredPitch = landing
+      ? Math.max(-0.35, Math.min(0.15, dy * 0.008))
+      : Math.max(-0.28, Math.min(0.32, dy * 0.004));
     var pitch = Math.max(-1, Math.min(1, (desiredPitch - fl.pitch) * 2.5));
     var throttleDelta = fl.speed < targetSpeed - 3 ? 1 : (fl.speed > targetSpeed + 3 ? -1 : 0);
     return { pitch: pitch, roll: roll, throttleDelta: throttleDelta, brake: false };
@@ -209,12 +213,23 @@
       if (autopilot) {
         var target;
         if (shotName === 'landing' || missions.state.ringIndex >= CFG.rings.length) {
-          target = { x: -320, y: CFG.runway.height + 12, z: 0 };
-          stick = autopilotStick(target, 42);
+          // Final approach: aim at a point 200 m ahead on the runway
+          // centreline, on a steady glide down to the touchdown point — a
+          // fixed point target would make the pilot turn back once past it.
+          var touchdownX = -100;
+          var tx = flight.state.pos.x + 200;
+          var glideY = CFG.runway.height + Math.max(0, (touchdownX - tx)) * 0.12;
+          target = { x: tx, y: glideY, z: 0 };
+          stick = autopilotStick(target, 34, true);
         } else {
           var ring = missions.nextRing();
           if (ring) stick = autopilotStick({ x: ring.x, y: ring.y, z: ring.z }, 58);
-          else stick = autopilotStick({ x: -320, y: CFG.runway.height + 12, z: 0 }, 42);
+          else {
+            // All rings done: same centreline glide as the landing shot.
+            var tx2 = flight.state.pos.x + 200;
+            var gy2 = CFG.runway.height + Math.max(0, (-100 - tx2)) * 0.12;
+            stick = autopilotStick({ x: tx2, y: gy2, z: 0 }, 34, true);
+          }
         }
       } else {
         stick = playerStick();
@@ -228,12 +243,23 @@
         if (ev.type === 'fuelEmpty') HUD.showBanner('FUEL EMPTY', 'Glide her to the runway', 3);
         if (ev.type === 'touchdown') HUD.showBanner('TOUCHDOWN', 'Rolling — throttle up to go again', 2);
         if (ev.type === 'landed') {
-          var gained = missions.onLanded(ev.soft, ev.speed);
-          AudioEngine.land();
-          endFlight('LANDED — RALLY COMPLETE',
-            'Score ' + missions.state.score + ' · +' + gained + ' for the landing · ' +
-            Math.round(missions.flightTime()) + ' s in the air · fuel ' + Math.round(flight.state.fuel) + '% left. ' +
-            (missions.state.ringsPassed === 6 ? 'All six rings threaded.' : 'Only ' + missions.state.ringsPassed + ' of 6 rings — fly the full circuit for the big score.'), 'FLY AGAIN');
+          if (missions.state.ringsPassed === 6) {
+            var gained = missions.onLanded(ev.soft, ev.speed);
+            AudioEngine.land();
+            endFlight('LANDED — RALLY COMPLETE',
+              'Score ' + missions.state.score + ' · +' + gained + ' for the landing · ' +
+              Math.round(missions.flightTime()) + ' s in the air · fuel ' + Math.round(flight.state.fuel) + '% left. ' +
+              'All six rings threaded.', 'FLY AGAIN');
+          } else {
+            // A runway touchdown with rings still to fly is not the end: roll
+            // out and take off again for the rings that are left.
+            flight.state.landed = false;
+            flight.state.airborne = false;
+            flight.state.onGround = true;
+            AudioEngine.land();
+            HUD.showBanner('TOUCHDOWN ON RUNWAY 09',
+              missions.state.ringsPassed + ' of 6 rings — throttle up and go again', 3);
+          }
         }
         if (ev.type === 'crash') {
           missions.onCrash(ev.reason);
@@ -277,7 +303,7 @@
     missions.start();
     autopilot = true;
     HUD.setOverlay(shotName === 'title');
-    if (shotName === 'landing') missions.state.ringIndex = 6;
+    if (shotName === 'landing') { missions.state.ringIndex = 6; missions.state.ringsPassed = 6; }
   } else {
     HUD.setOverlay(true);
   }

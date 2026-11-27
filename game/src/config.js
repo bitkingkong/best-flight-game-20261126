@@ -73,7 +73,7 @@
     shots: {
       cover:   { pos: [350, 112, -500],  headingDeg: 63,  throttle: 0.72, ring: 0 },
       rings:   { pos: [1050, 140, -150], headingDeg: 127, throttle: 0.7,  ring: 1 },
-      landing: { pos: [-420, 55, 10],    headingDeg: 90,  throttle: 0.34, ring: 6 },
+      landing: { pos: [-620, 75, 10],    headingDeg: 90,  throttle: 0.34, ring: 6 },
       title:   { pos: [350, 112, -500],  headingDeg: 63,  throttle: 0.72, ring: 0 },
     },
   };

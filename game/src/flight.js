@@ -25,6 +25,7 @@
       onGround: true,
       crashed: false,
       landed: false,
+      crashReason: '',
       stalled: false,
       time: 0,
     };
@@ -111,11 +112,13 @@
       state.pos.z += fwdZ * state.speed * Math.cos(state.pitch) * dt;
       if (state.airborne) state.pos.y += state.vs * dt;
 
-      // Take-off: fast enough and pulling up lifts off the ground.
+      // Take-off: fast enough and pulling up lifts off the ground. The bump
+      // clears the ground-contact plane, or the same frame would re-land.
       if (!state.airborne && state.speed > P.minFlySpeed + 4 && stick.pitch > 0.2) {
         state.airborne = true;
         state.onGround = false;
         state.pitch = 0.12;
+        state.pos.y += 0.6;
         events.push({ type: 'takeoff' });
       }
 
@@ -129,10 +132,12 @@
           Math.abs(state.pos.z - rw.centerZ) <= rw.width / 2 + 4;
         if (overWater) {
           state.crashed = true;
+          state.crashReason = 'ditched in the sea';
           events.push({ type: 'crash', reason: 'ditched in the sea' });
         } else if (state.vs < P.hardLandingVs || state.speed > 82) {
           state.crashed = true;
-          events.push({ type: 'crash', reason: state.vs < P.hardLandingVs ? 'hard landing' : 'too fast on touchdown' });
+          state.crashReason = state.vs < P.hardLandingVs ? 'hard landing' : 'too fast on touchdown';
+          events.push({ type: 'crash', reason: state.crashReason });
         } else if (onRunway && state.speed < 62) {
           state.landed = true;
           state.pos.y = floorY + GEAR_HEIGHT;
@@ -151,6 +156,7 @@
         state.pos.y = terrain.heightAt(state.pos.x, state.pos.z) + GEAR_HEIGHT;
         if (state.pos.y < CFG.seaLevel + GEAR_HEIGHT && terrain.heightAt(state.pos.x, state.pos.z) < 0) {
           state.crashed = true;
+          state.crashReason = 'rolled into the sea';
           events.push({ type: 'crash', reason: 'rolled into the sea' });
         }
       }
